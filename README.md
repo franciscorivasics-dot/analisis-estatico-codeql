@@ -1,4 +1,3 @@
-
 flowchart TD
     A([Inicio]) --> B[Crear repositorio en GitHub]
     B --> C[Subir archivo app.py]
