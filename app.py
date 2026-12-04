@@ -1,27 +1,60 @@
 import sqlite3
 import subprocess
+import ipaddress
 from flask import Flask, request
 
 app = Flask(__name__)
 
-# Vulnerabilidad 1: SQL Injection (CWE-89)
+# Corrección 1: SQL Injection
 @app.route("/usuario")
 def obtener_usuario():
     username = request.args.get("username")
-    conn = sqlite3.connect("usuarios.db")
-    cursor = conn.cursor()
-    # Concatenación insegura
-    query = f"SELECT * FROM users WHERE username = '{username}'"
-    cursor.execute(query)
-    return str(cursor.fetchall())
 
-# Vulnerabilidad 2: Command Injection (CWE-78)
+    if not username:
+        return "Falta el nombre de usuario", 400
+
+    conn = sqlite3.connect("usuarios.db")
+    try:
+        cursor = conn.cursor()
+
+        # Consulta parametrizada segura
+        cursor.execute(
+            "SELECT * FROM users WHERE username = ?",
+            (username,)
+        )
+
+        return str(cursor.fetchall())
+    finally:
+        conn.close()
+
+
+# Corrección 2: Command Injection
 @app.route("/ping")
 def hacer_ping():
     ip = request.args.get("ip")
-    # Uso inseguro de shell=True con entrada del usuario
-    resultado = subprocess.check_output(f"ping -c 1 {ip}", shell=True)
-    return resultado
 
+    try:
+        ipaddress.ip_address(ip)
+    except (ValueError, TypeError):
+        return "Dirección IP inválida", 400
+
+    try:
+        resultado = subprocess.run(
+            ["ping", "-c", "1", ip],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            shell=False
+        )
+
+        return resultado.stdout, (
+            200 if resultado.returncode == 0 else 502
+        )
+
+    except subprocess.TimeoutExpired:
+        return "Tiempo de espera agotado", 504
+
+
+# Corrección 3: Desactivar modo debug
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=False)
